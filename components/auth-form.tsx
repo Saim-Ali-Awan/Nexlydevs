@@ -10,12 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
+  Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle,
 } from '@/components/ui/card'
 import { toast } from '@/components/ui/toast'
 
@@ -43,16 +38,10 @@ function getAuthErrorMessage(error: { code?: string; message: string; status?: n
   const msg = error.message.toLowerCase()
   
   if (code === 'invalid_credentials' || msg.includes('invalid login credentials')) {
-    return 'Incorrect email or password. If you originally signed up with Google or GitHub, click those buttons instead. To use a password, log in with Google/GitHub first, then set a password in your Account Settings.'
+    return 'Incorrect email or password. If you originally signed up with Google or GitHub, click those buttons instead.'
   }
-  if (code === 'user_already_exists' || msg.includes('user already registered') || msg.includes('already registered')) {
+  if (code === 'user_already_exists' || msg.includes('user already registered')) {
     return 'An account with this email already exists. Redirecting you to login...'
-  }
-  if (code === 'weak_password' || msg.includes('password should be at least')) {
-    return 'Password is too weak. Use at least 8 characters.'
-  }
-  if (code === 'over_request_rate_limit' || error.status === 429) {
-    return 'Too many attempts. Please wait a few minutes.'
   }
   return 'Something went wrong. Please try again.'
 }
@@ -79,8 +68,23 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
 
   React.useEffect(() => {
     const urlError = searchParams.get('error')
-    if (urlError) setError(decodeURIComponent(urlError))
+    if (urlError) {
+      setError(decodeURIComponent(urlError))
+      toast.add({ type: 'error', title: 'Authentication Failed', description: decodeURIComponent(urlError) })
+    }
   }, [searchParams])
+
+  // FIX FOR STUCK SPINNER: Clear OAuth loading if user navigates back from Google/Github
+  React.useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setOauthLoading(null)
+        setLoading(false)
+      }
+    }
+    window.addEventListener('pageshow', handlePageShow)
+    return () => window.removeEventListener('pageshow', handlePageShow)
+  }, [])
 
   const handleOAuth = async (provider: 'google' | 'github') => {
     setError(null)
@@ -97,6 +101,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     } catch (err: any) {
       setError(getAuthErrorMessage(err))
       setOauthLoading(null)
+      toast.add({ type: 'error', title: 'OAuth Failed', description: getAuthErrorMessage(err) })
     }
   }
 
@@ -104,9 +109,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     e.preventDefault()
     const trimmedEmail = email.trim().toLowerCase()
 
-    if (!trimmedEmail || !password) return setError('Please enter your email and password.')
-    if (!isLogin && (!firstName.trim() || !lastName.trim())) return setError('Please enter your first and last name.')
-    if (!isLogin && password.length < 8) return setError('Password must be at least 8 characters.')
+    if (!trimmedEmail || !password) {
+      setError('Please enter your email and password.')
+      return toast.add({ type: 'error', title: 'Missing fields', description: 'Please enter email and password.' })
+    }
 
     setError(null)
     setLoading(true)
@@ -137,10 +143,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         router.refresh()
       }
     } catch (err: any) {
-      setError(getAuthErrorMessage(err))
-      if (err?.message?.includes('already registered')) {
-        setTimeout(() => router.push('/login'), 2000)
-      }
+      const msg = getAuthErrorMessage(err)
+      setError(msg)
+      toast.add({ type: 'error', title: 'Action Failed', description: msg })
     } finally {
       setLoading(false)
     }

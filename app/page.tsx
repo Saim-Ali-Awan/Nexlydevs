@@ -125,6 +125,29 @@ const STATS = [
   { value: 6, label: "Industries served", suffix: "" },
 ]
 
+/*
+ * Trust signals — concrete, honest, no hype.
+ * Each one is something a client can verify or hold me to.
+ */
+const TRUST = [
+  {
+    k: "Solo-built, end to end",
+    v: "One developer owns every line. No handoffs, no lost context, no layers between you and the person building it.",
+  },
+  {
+    k: "Replies within a day",
+    v: "Real answers from the person writing the code. No bots, no sales funnels, no ticket queues.",
+  },
+  {
+    k: "Your code stays yours",
+    v: "Documented, deployable, handed over. You are never locked in. If we part ways, the work keeps running without me.",
+  },
+  {
+    k: "Shipped when it's ready",
+    v: "Honest timelines, no theatre. You always know where the build stands and what ships next.",
+  },
+]
+
 /* ---------------- Page ---------------- */
 
 export default function Home() {
@@ -162,6 +185,7 @@ export default function Home() {
         <MouseFollower />
         <Hero loaderDone={loaderDone} />
         <Marquee />
+        <Trust />
         <Intro />
         <Services />
         <Process />
@@ -486,7 +510,7 @@ function PhoneMockup({
   return (
     <div className="relative mx-auto w-full max-w-[260px]">
       <div className="relative aspect-[9/19.5] overflow-hidden rounded-[2rem] border-[6px] border-zinc-800 bg-card shadow-[0_25px_60px_-20px_rgba(0,0,0,0.5)] dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.9)]">
-        <div className="absolute top-2 left-1/2 z-20 h-2 w-2 -translate-x-1/2 rounded-full bg-zinc-800" />
+        {/* Camera dot removed — frame is cleaner without it */}
         <div className="flex justify-between px-5 pt-2 font-mono text-[8px] font-medium text-foreground/60">
           <span>9:41</span>
           <span className="flex items-center gap-1.5">
@@ -898,10 +922,22 @@ serves."
             </Link>
           </div>
 
-          <div className="hero-live mt-16 flex items-center gap-2.5">
-            <span className="inline-flex h-2 w-2 rounded-full bg-foreground" />
+          {/* Trust line — replaces the old "live dot". Real commitment, no decoration. */}
+          <div className="hero-live mt-16 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
-              Currently building Duely
+              Solo-built
+            </span>
+            <span className="font-mono text-[11px] text-muted-foreground/40">
+              /
+            </span>
+            <span className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
+              Replies within a day
+            </span>
+            <span className="font-mono text-[11px] text-muted-foreground/40">
+              /
+            </span>
+            <span className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
+              Your code stays yours
             </span>
           </div>
 
@@ -997,13 +1033,61 @@ function Marquee() {
                 className="inline-flex items-center px-6 text-3xl font-normal tracking-tight whitespace-nowrap text-background sm:text-4xl"
               >
                 {t}
-                <span className="ml-6 inline-block h-1 w-1 rounded-full bg-background/40" />
+                {/* Dot separator replaced with an em-dash — same rhythm, no solid dot */}
+                <span className="ml-6 text-background/40 text-2xl">—</span>
               </span>
             ))}
           </div>
         ))}
       </div>
     </div>
+  )
+}
+
+/* ---------------- Trust ---------------- */
+/*
+ * Sits right under the marquee. Four concrete, verifiable commitments —
+ * the kind of thing that makes a stranger trust a solo studio.
+ * No logos, no fake metrics, no badges. Just plain text.
+ */
+function Trust() {
+  const ref = React.useRef<HTMLElement>(null)
+  useGSAP(
+    () => {
+      gsap.from(".trust-line", {
+        opacity: 0,
+        y: 14,
+        duration: 0.8,
+        stagger: 0.08,
+        ease: "power2.out",
+        scrollTrigger: {
+          trigger: ref.current,
+          start: "top 88%",
+          toggleActions: "play none none reverse",
+        },
+      })
+    },
+    { scope: ref }
+  )
+
+  return (
+    <section
+      ref={ref}
+      className="mx-auto max-w-[1600px] px-6 py-16 sm:px-10 sm:py-20 lg:px-14"
+    >
+      <div className="grid gap-10 border-y border-border py-12 sm:grid-cols-2 lg:grid-cols-4 lg:gap-12">
+        {TRUST.map((t) => (
+          <div key={t.k} className="trust-line">
+            <p className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground uppercase">
+              {t.k}
+            </p>
+            <p className="mt-3 text-sm leading-relaxed text-foreground/80">
+              {t.v}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 

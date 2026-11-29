@@ -4,9 +4,17 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { User, AuthChangeEvent, Session } from '@supabase/supabase-js'
+import type { User, AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { Sun, Moon, X, LayoutDashboard, LogOut, Settings, Loader2 } from 'lucide-react'
+import {
+  Sun,
+  Moon,
+  X,
+  LayoutDashboard,
+  LogOut,
+  Settings,
+  Loader2,
+} from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -45,6 +53,12 @@ type ViewTransitionDocument = Document & {
   }
 }
 
+type SubscriptionStatus = {
+  isSubscribed: boolean
+  cancelAtPeriodEnd?: boolean
+  error?: string
+}
+
 export function Navbar() {
   const [open, setOpen] = React.useState(false)
   const [isDark, setIsDark] = React.useState(false)
@@ -52,26 +66,33 @@ export function Navbar() {
   const [user, setUser] = React.useState<User | null>(null)
   const [showLogoutDialog, setShowLogoutDialog] = React.useState(false)
   const [logoutLoading, setLogoutLoading] = React.useState(false)
+  const [dashboardChecking, setDashboardChecking] = React.useState(false)
+
   const reduce = useReducedMotion()
   const router = useRouter()
-  
-  const supabase = createClient()
+  const supabase = React.useMemo(() => createClient() as SupabaseClient, [])
 
   React.useEffect(() => {
     setMounted(true)
     setIsDark(document.documentElement.classList.contains('dark'))
-    
-    supabase.auth.getUser().then(({ data }: { data: { user: User | null } }) => {
-      setUser(data.user)
-    })
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, session: Session | null) => {
-      setUser(session?.user ?? null)
-    })
+    supabase.auth
+      .getUser()
+      .then(({ data }) => setUser(data.user))
+      .catch(() => setUser(null))
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (event: AuthChangeEvent, session: Session | null) => {
+        if (event === 'SIGNED_OUT') setUser(null)
+        else setUser(session?.user ?? null)
+      }
+    )
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const onChange = (e: MediaQueryListEvent) => {
-      try { if (localStorage.getItem('theme')) return } catch {}
+      try {
+        if (localStorage.getItem('theme')) return
+      } catch {}
       setIsDark(e.matches)
       document.documentElement.classList.toggle('dark', e.matches)
     }
@@ -88,16 +109,27 @@ export function Navbar() {
     const apply = () => {
       setIsDark(next)
       document.documentElement.classList.toggle('dark', next)
-      try { localStorage.setItem('theme', next ? 'dark' : 'light') } catch {}
+      try {
+        localStorage.setItem('theme', next ? 'dark' : 'light')
+      } catch {}
     }
+
     const doc = document as ViewTransitionDocument
-    if (!doc.startViewTransition || reduce) { apply(); return }
+    if (!doc.startViewTransition || reduce) {
+      apply()
+      return
+    }
+
     const transition = doc.startViewTransition(apply)
     transition.ready
       .then(() => {
         document.documentElement.animate(
           { clipPath: ['inset(0 100% 0 0)', 'inset(0 0% 0 0)'] },
-          { duration: 800, easing: WIPE_EASE, pseudoElement: '::view-transition-new(root)' }
+          {
+            duration: 800,
+            easing: WIPE_EASE,
+            pseudoElement: '::view-transition-new(root)',
+          }
         )
       })
       .catch(() => {})
@@ -108,33 +140,90 @@ export function Navbar() {
     try {
       await Promise.all([
         supabase.auth.signOut(),
-        new Promise((resolve) => setTimeout(resolve, 600))
+        new Promise((resolve) => setTimeout(resolve, 600)),
       ])
       setShowLogoutDialog(false)
       setOpen(false)
       toast.add({ type: 'success', title: 'Logged out successfully' })
       router.push('/')
       router.refresh()
-    } catch (error) {
+    } catch {
       setLogoutLoading(false)
       toast.add({ type: 'error', title: 'Error logging out' })
     }
   }
 
+  const handleDashboardClick = async () => {
+    if (!user) return
+    if (dashboardChecking) return
+    setDashboardChecking(true)
+
+    try {
+      const res = await fetch('/api/subscription/status', { cache: 'no-store' })
+      const data: SubscriptionStatus = await res.json()
+
+      if (data.isSubscribed) {
+        // ✅ Correct route — the server gate at /duely accepts
+        //    authenticated subscribers without any query param.
+        router.push('/duely')
+        return
+      }
+
+      if (data.error === 'Unauthorized') {
+        toast.add({
+          type: 'error',
+          title: 'Session expired',
+          description: 'Please log in again to check your subscription.',
+          actionProps: {
+            children: 'Log in',
+            onClick: () => router.push('/login'),
+          },
+        })
+        return
+      }
+
+      toast.add({
+        type: 'warning',
+        title: 'No active Duely subscription',
+        description: 'Subscribe to any Duely plan to access your dashboard.',
+        actionProps: {
+          children: 'View plans',
+          onClick: () => router.push('/pricing'),
+        },
+      })
+    } catch {
+      toast.add({
+        type: 'error',
+        title: 'Could not verify subscription',
+        description: 'Please try again in a moment.',
+      })
+    } finally {
+      setDashboardChecking(false)
+    }
+  }
+
   React.useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
+    return () => {
+      document.body.style.overflow = ''
+    }
   }, [open])
 
   React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const fullName = user?.user_metadata?.full_name || user?.user_metadata?.first_name || 'User'
+  const fullName =
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.first_name ||
+    'User'
   const initials = fullName.substring(0, 2).toUpperCase()
-  const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture
+  const avatarUrl =
+    user?.user_metadata?.avatar_url || user?.user_metadata?.picture
 
   return (
     <>
@@ -150,7 +239,10 @@ export function Navbar() {
 
       <header className="fixed top-0 inset-x-0 z-50 bg-background/80 backdrop-blur-md border-b border-border/60">
         <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-14">
-          <nav aria-label="Primary" className="flex h-20 sm:h-24 items-center justify-between gap-4">
+          <nav
+            aria-label="Primary"
+            className="flex h-20 sm:h-24 items-center justify-between gap-4"
+          >
             <Link
               href="/"
               onClick={() => setOpen(false)}
@@ -160,7 +252,6 @@ export function Navbar() {
             </Link>
 
             <div className="flex items-center gap-2 shrink-0">
-              
               {mounted && (
                 <Button
                   type="button"
@@ -186,7 +277,9 @@ export function Navbar() {
                         key="moon"
                         initial={reduce ? false : { rotate: 90, opacity: 0 }}
                         animate={{ rotate: 0, opacity: 1 }}
-                        exit={reduce ? { opacity: 0 } : { rotate: -90, opacity: 0 }}
+                        exit={
+                          reduce ? { opacity: 0 } : { rotate: -90, opacity: 0 }
+                        }
                         transition={{ duration: 0.4, ease: EASE }}
                       >
                         <Moon className="h-4 w-4" />
@@ -196,78 +289,95 @@ export function Navbar() {
                 </Button>
               )}
 
-              {/* Desktop Auth Links (Hidden on Mobile) */}
               {!user && (
                 <div className="hidden lg:flex items-center gap-4">
-                  <Link 
-                    href="/login" 
-                    className={buttonVariants({ variant: "ghost", className: "rounded-full h-10" })}
+                  <Link
+                    href="/login"
+                    className={buttonVariants({
+                      variant: 'ghost',
+                      className: 'rounded-full h-10',
+                    })}
                   >
                     Log in
                   </Link>
-                  <Link 
-                    href="/signup" 
-                    className={buttonVariants({ className: "rounded-full px-6 h-10" })}
+                  <Link
+                    href="/signup"
+                    className={buttonVariants({
+                      className: 'rounded-full px-6 h-10',
+                    })}
                   >
                     Sign up
                   </Link>
                 </div>
               )}
 
-              {/* Profile Dropdown (Visible on Desktop AND Mobile if logged in) */}
               {user && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
-                      <Button variant="ghost" className="relative h-11 w-11 rounded-full ml-1">
+                      <Button
+                        variant="ghost"
+                        className="relative h-11 w-11 rounded-full ml-1"
+                      >
                         <Avatar className="h-9 w-9 border border-border">
                           <AvatarImage src={avatarUrl} alt={fullName} />
-                          <AvatarFallback className="bg-primary/10 text-primary">{initials}</AvatarFallback>
+                          <AvatarFallback className="bg-primary/10 text-primary">
+                            {initials}
+                          </AvatarFallback>
                         </Avatar>
                       </Button>
                     }
                   />
-                  <DropdownMenuContent 
-                    className="w-56 duration-500 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2" 
-                    align="end" 
+                  <DropdownMenuContent
+                    className="w-56 duration-500 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2"
+                    align="end"
                   >
                     <DropdownMenuGroup>
                       <DropdownMenuLabel className="font-normal">
                         <div className="flex flex-col space-y-1">
-                          <p className="text-sm font-medium leading-none">{fullName}</p>
+                          <p className="text-sm font-medium leading-none">
+                            {fullName}
+                          </p>
                           <p className="text-xs leading-none text-muted-foreground">
                             {user.email}
                           </p>
                         </div>
                       </DropdownMenuLabel>
                     </DropdownMenuGroup>
-                    
+
                     <DropdownMenuSeparator />
-                    
+
                     <DropdownMenuGroup>
-                      <DropdownMenuItem 
+                      <DropdownMenuItem
+                        onClick={handleDashboardClick}
+                        disabled={dashboardChecking}
+                        className="cursor-pointer flex items-center justify-between"
+                      >
+                        <span>Duely Dashboard</span>
+                        {dashboardChecking ? (
+                          <Loader2 className="h-4 w-4 text-muted-foreground animate-spin" />
+                        ) : (
+                          <LayoutDashboard className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </DropdownMenuItem>
+
+                      <DropdownMenuItem
                         render={
-                          <Link href="/duely" className="w-full cursor-pointer flex items-center justify-between">
-                            <span>Duely Dashboard</span>
-                            <LayoutDashboard className="h-4 w-4 text-muted-foreground" />
-                          </Link>
-                        }
-                      />
-                      
-                      <DropdownMenuItem 
-                        render={
-                          <Link href="/settings" className="w-full cursor-pointer flex items-center justify-between">
+                          <Link
+                            href="/settings"
+                            className="w-full cursor-pointer flex items-center justify-between"
+                          >
                             <span>Account Settings</span>
                             <Settings className="h-4 w-4 text-muted-foreground" />
                           </Link>
                         }
                       />
                     </DropdownMenuGroup>
-                    
+
                     <DropdownMenuSeparator />
-                    
-                    <DropdownMenuItem 
-                      onClick={() => setShowLogoutDialog(true)} 
+
+                    <DropdownMenuItem
+                      onClick={() => setShowLogoutDialog(true)}
                       className="text-destructive cursor-pointer flex items-center justify-between"
                     >
                       <span>Log out</span>
@@ -277,7 +387,6 @@ export function Navbar() {
                 </DropdownMenu>
               )}
 
-              {/* Hamburger Menu Button */}
               <button
                 type="button"
                 onClick={() => setOpen((v) => !v)}
@@ -288,12 +397,16 @@ export function Navbar() {
                 <span className="relative flex h-3 w-5 flex-col justify-between">
                   <motion.span
                     animate={open ? { rotate: 45, y: 5 } : { rotate: 0, y: 0 }}
-                    transition={reduce ? { duration: 0 } : { duration: 0.5, ease: EASE }}
+                    transition={
+                      reduce ? { duration: 0 } : { duration: 0.5, ease: EASE }
+                    }
                     className="block h-[1px] w-full bg-current origin-center"
                   />
                   <motion.span
                     animate={open ? { rotate: -45, y: -5 } : { rotate: 0, y: 0 }}
-                    transition={reduce ? { duration: 0 } : { duration: 0.5, ease: EASE }}
+                    transition={
+                      reduce ? { duration: 0 } : { duration: 0.5, ease: EASE }
+                    }
                     className="block h-[1px] w-full bg-current origin-center"
                   />
                 </span>
@@ -322,35 +435,37 @@ export function Navbar() {
                 initial={{ opacity: 0, scale: 0.95, y: 20 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 25 }}
                 className="pointer-events-auto w-full max-w-[400px] rounded-2xl border border-border bg-card p-6 shadow-2xl relative"
               >
-                <button 
+                <button
                   onClick={() => setShowLogoutDialog(false)}
                   className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 focus:outline-none"
                 >
                   <X className="h-4 w-4" />
                   <span className="sr-only">Close</span>
                 </button>
-                
+
                 <div className="flex flex-col space-y-1.5 mb-6">
-                  <h2 className="text-lg font-semibold leading-none tracking-tight">Log out</h2>
+                  <h2 className="text-lg font-semibold leading-none tracking-tight">
+                    Log out
+                  </h2>
                   <p className="text-sm text-muted-foreground">
                     Are you sure you want to log out of your account?
                   </p>
                 </div>
-                
+
                 <div className="flex justify-end gap-3">
-                  <Button 
-                    onClick={() => setShowLogoutDialog(false)} 
-                    variant="outline" 
+                  <Button
+                    onClick={() => setShowLogoutDialog(false)}
+                    variant="outline"
                     className="cursor-pointer rounded-full"
                     disabled={logoutLoading}
                   >
                     Cancel
                   </Button>
-                  <Button 
-                    onClick={handleLogout} 
+                  <Button
+                    onClick={handleLogout}
                     className="cursor-pointer rounded-full min-w-[120px]"
                     disabled={logoutLoading}
                   >
@@ -373,14 +488,20 @@ export function Navbar() {
   )
 }
 
-function MenuOverlay({ onClose, user }: { onClose: () => void, user: User | null }) {
+function MenuOverlay({
+  onClose,
+  user,
+}: {
+  onClose: () => void
+  user: User | null
+}) {
   const reduce = useReducedMotion()
   const router = useRouter()
 
   const handleNavClick = (e: React.MouseEvent, href: string) => {
     onClose()
-    if (user) return 
-    
+    if (user) return
+
     e.preventDefault()
     toast.add({
       type: 'warning',
@@ -398,7 +519,11 @@ function MenuOverlay({ onClose, user }: { onClose: () => void, user: User | null
       initial={reduce ? { opacity: 0 } : { x: '100%' }}
       animate={reduce ? { opacity: 1 } : { x: 0 }}
       exit={reduce ? { opacity: 0 } : { x: '100%' }}
-      transition={reduce ? { duration: 0.4, ease: EASE } : { duration: 0.9, ease: SLIDE_EASE }}
+      transition={
+        reduce
+          ? { duration: 0.4, ease: EASE }
+          : { duration: 0.9, ease: SLIDE_EASE }
+      }
       className="fixed inset-0 z-40 overflow-y-auto bg-background"
       role="dialog"
       aria-modal="true"
@@ -440,20 +565,24 @@ function MenuOverlay({ onClose, user }: { onClose: () => void, user: User | null
           transition={{ duration: 0.6, delay: 0.7, ease: EASE }}
           className="mt-10 flex flex-col gap-8"
         >
-          {/* Show Login/Signup buttons in the mobile menu if logged out */}
           {!user && (
             <div className="flex flex-col gap-3 lg:hidden">
               <Link
                 href="/login"
                 onClick={onClose}
-                className={buttonVariants({ variant: "outline", className: "rounded-full w-full h-12" })}
+                className={buttonVariants({
+                  variant: 'outline',
+                  className: 'rounded-full w-full h-12',
+                })}
               >
                 Log in
               </Link>
               <Link
                 href="/signup"
                 onClick={onClose}
-                className={buttonVariants({ className: "rounded-full w-full h-12" })}
+                className={buttonVariants({
+                  className: 'rounded-full w-full h-12',
+                })}
               >
                 Sign up
               </Link>
@@ -467,7 +596,10 @@ function MenuOverlay({ onClose, user }: { onClose: () => void, user: User | null
             <ul className="flex gap-6 font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
               {SOCIALS.map((s) => (
                 <li key={s.label}>
-                  <a href={s.href} className="hover:text-foreground transition-colors">
+                  <a
+                    href={s.href}
+                    className="hover:text-foreground transition-colors"
+                  >
                     {s.label}
                   </a>
                 </li>

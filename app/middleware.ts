@@ -2,11 +2,16 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
+  // CRITICAL: Let API routes bypass the middleware so they don't get redirected to /login
+  if (request.nextUrl.pathname.startsWith('/api')) {
+    return NextResponse.next()
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       cookies: {
         getAll() {
@@ -23,18 +28,12 @@ export async function middleware(request: NextRequest) {
     }
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
+  const { data: { user } } = await supabase.auth.getUser()
   const pathname = request.nextUrl.pathname
 
-  // Define all PUBLIC routes here. 
-  // Everything else (/settings, /duely, /about, etc.) requires auth.
-  const publicRoutes = ['/', '/login', '/signup', '/pricing', '/forgot-password', '/auth/callback']
+  const publicRoutes = ['/', '/login', '/signup', '/pricing', '/forgot-password', '/reset-password', '/auth/callback']
   const isPublicRoute = publicRoutes.includes(pathname)
 
-  // If NOT public and NO user -> Redirect to login
   if (!isPublicRoute && !user) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
@@ -42,12 +41,20 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // If user IS logged in, prevent them from seeing login/signup
-  if (user && (pathname === '/login' || pathname === '/signup')) {
+  if (user && (pathname === '/login' || pathname === '/signup' || pathname === '/forgot-password')) {
     const url = request.nextUrl.clone()
     url.pathname = '/pricing'
     return NextResponse.redirect(url)
   }
+
+  // Security Headers
+  const headers = supabaseResponse.headers
+  if (!isPublicRoute) {
+    headers.set('Cache-Control', 'no-store, max-age=0, must-revalidate')
+  }
+  headers.set('X-Frame-Options', 'DENY')
+  headers.set('X-Content-Type-Options', 'nosniff')
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
 
   return supabaseResponse
 }
