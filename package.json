@@ -1,5 +1,8 @@
-{
-  "name": "SAAS",
+"overrides": {
+    "date-fns": "^3.6.0"
+  },
+  {
+    "name": "SAAS",
   "version": "0.0.1",
   "type": "module",
   "private": true,
