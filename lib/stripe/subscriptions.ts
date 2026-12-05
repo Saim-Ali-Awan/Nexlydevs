@@ -66,3 +66,31 @@ export function getSubscriptionAmount(sub: Stripe.Subscription): {
     interval: price?.recurring?.interval ?? 'month',
   }
 }
+
+/**
+ * ✅ NEW FUNCTION: Fetches the full Stripe Product object for the subscription.
+ * Because of the 4-level expand limit, we fetch it via the API using the product ID.
+ * 
+ * NOTE: In your email files, you must call this with `await`:
+ * const product = await getSubscriptionProduct(stripe, subscription)
+ */
+export async function getSubscriptionProduct(
+  stripe: Stripe,
+  sub: Stripe.Subscription
+): Promise<Stripe.Product | null> {
+  const price = sub.items?.data?.[0]?.price
+  if (!price) return null
+
+  // If the product is just a string ID, fetch the full object from Stripe
+  if (typeof price.product === 'string') {
+    try {
+      return await stripe.products.retrieve(price.product)
+    } catch (error) {
+      console.error('Failed to retrieve Stripe product:', error)
+      return null
+    }
+  }
+
+  // If it's already an object (e.g., if you expanded it manually elsewhere)
+  return price.product as Stripe.Product
+}
