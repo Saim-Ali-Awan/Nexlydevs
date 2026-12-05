@@ -68,8 +68,21 @@ export function Footer() {
           </ul>
         </div>
 
-        <div className="mt-20 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-8 font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
-          <span>© {year} NexlyDevs</span>
+        {/* 🚨 Bottom Bar with Legal Links */}
+        <div className="mt-20 flex flex-col items-start justify-between gap-6 border-t border-border pt-8 font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground sm:flex-row sm:items-center">
+          
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span>© {year} NexlyDevs</span>
+            <span className="hidden text-muted-foreground/30 sm:inline">/</span>
+            <Link href="/privacy" className="transition-colors hover:text-foreground">
+              Privacy Policy
+            </Link>
+            <span className="hidden text-muted-foreground/30 sm:inline">/</span>
+            <Link href="/terms" className="transition-colors hover:text-foreground">
+              Terms of Service
+            </Link>
+          </div>
+
           <span>All rights reserved</span>
         </div>
       </div>

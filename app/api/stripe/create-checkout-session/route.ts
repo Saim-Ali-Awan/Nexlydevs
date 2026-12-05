@@ -2,40 +2,6 @@ import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@/lib/supabase/server'
 
-/**
- * Subscription states that should prevent a second checkout.
- * - active     → paid and running
- * - trialing   → inside a free trial, already a customer
- * - past_due   → payment failed but subscription is still live; re-subscribing
- *                would double-charge them
- */
-const ACTIVE_STATUSES: Stripe.Subscription.Status[] = [
-  'active',
-  'trialing',
-  'past_due',
-]
-
-async function findActiveSubscription(
-  stripe: Stripe,
-  email: string
-): Promise<Stripe.Subscription | null> {
-  // 1. Find any Stripe customer with this email
-  const customers = await stripe.customers.list({ email, limit: 10 })
-  if (customers.data.length === 0) return null
-
-  // 2. Look for an active subscription on any of those customers
-  for (const customer of customers.data) {
-    const subs = await stripe.subscriptions.list({
-      customer: customer.id,
-      status: 'all',
-      limit: 10,
-    })
-    const active = subs.data.find((s) => ACTIVE_STATUSES.includes(s.status))
-    if (active) return active
-  }
-  return null
-}
-
 export async function POST(req: Request) {
   try {
     const secretKey = process.env.STRIPE_SECRET_KEY
@@ -72,28 +38,13 @@ export async function POST(req: Request) {
       )
     }
 
-    // ✅ Already subscribed? Send them to the welcome page, not checkout.
-    if (user.email) {
-      const existing = await findActiveSubscription(stripe, user.email)
-      if (existing) {
-        const planName =
-          existing.items.data[0]?.price?.nickname ||
-          existing.items.data[0]?.price?.id ||
-          'active'
-
-        return NextResponse.json({
-          url: `${siteUrl}/duely?already=true`,
-          alreadySubscribed: true,
-          plan: planName,
-        })
-      }
-    }
-
-    // Create Checkout Session (first-time subscribers only)
+    // Create Checkout Session (ONE-TIME PAYMENT)
     const session = await stripe.checkout.sessions.create({
-      mode: 'subscription',
+      // 🚨 THE FIX: Disable Managed Payments to bypass the tax code requirement
       managed_payments: { enabled: false },
-      allowed_payment_method_types: ['card'],
+      
+      mode: 'payment',
+      
       customer_email: user.email,
       client_reference_id: user.id,
       line_items: [
@@ -102,7 +53,7 @@ export async function POST(req: Request) {
           quantity: 1,
         },
       ],
-      success_url: `${siteUrl}/duely?session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${siteUrl}/welcome?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${siteUrl}/pricing?canceled=true`,
     })
 

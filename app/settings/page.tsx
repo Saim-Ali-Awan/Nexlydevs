@@ -23,17 +23,11 @@ const TABS = [
   { id: 'danger' as Tab, label: 'Danger', icon: ShieldAlert },
 ]
 
-type SubStatus =
-  | 'loading'
-  | 'active'
-  | 'inactive'
-  | 'cancelling'
-  | 'resuming'
-  | 'canceling_now'
+type SubStatus = 'loading' | 'active' | 'inactive' | 'revoking'
 
 export default function SettingsPage() {
   const router = useRouter()
-  const supabase = createClient()
+  const supabase = React.useMemo(() => createClient(), [])
 
   const [activeTab, setActiveTab] = React.useState<Tab>('profile')
   const [userEmail, setUserEmail] = React.useState('')
@@ -41,11 +35,9 @@ export default function SettingsPage() {
   const [isAuthenticated, setIsAuthenticated] = React.useState(false)
   const [isOAuthUser, setIsOAuthUser] = React.useState(false)
 
-  // Subscription State
+  // Billing State
   const [subStatus, setSubStatus] = React.useState<SubStatus>('loading')
-  const [cancelAtPeriodEnd, setCancelAtPeriodEnd] = React.useState(false)
   const [billingDialogOpen, setBillingDialogOpen] = React.useState(false)
-  const [cancelNowDialogOpen, setCancelNowDialogOpen] = React.useState(false)
 
   // Profile State
   const [firstName, setFirstName] = React.useState('')
@@ -75,32 +67,17 @@ export default function SettingsPage() {
       setFirstName(user.user_metadata?.first_name || '')
       setLastName(user.user_metadata?.last_name || '')
 
+      // ✅ Instantly check lifetime access from metadata (no API route needed)
+      const hasAccess = user.user_metadata?.hasDuelyAccess === true
+      setSubStatus(hasAccess ? 'active' : 'inactive')
+
       const hasEmailIdentity = user.identities?.some((identity: { provider: string }) => identity.provider === 'email')
       setIsOAuthUser(!hasEmailIdentity)
 
       setLoading(false)
-      checkSubscriptionStatus()
     }
     getUser()
   }, [supabase, router])
-
-  const checkSubscriptionStatus = async () => {
-    try {
-      const res = await fetch('/api/subscription/status')
-      const data = await res.json()
-
-      if (data.error) {
-        setSubStatus('inactive')
-        return
-      }
-
-      setSubStatus(data.isSubscribed ? 'active' : 'inactive')
-      setCancelAtPeriodEnd(data.cancelAtPeriodEnd || false)
-    } catch (err) {
-      console.error("Failed to fetch status", err)
-      setSubStatus('inactive')
-    }
-  }
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -144,80 +121,31 @@ export default function SettingsPage() {
     }
   }
 
-  // Cancel at the end of the current billing period
-  const handleCancelSubscription = async () => {
-    setSubStatus('cancelling')
+  // ✅ Revoke Lifetime Access directly via Supabase (No Stripe needed)
+  const handleRevokeAccess = async () => {
+    setSubStatus('revoking')
     try {
-      const res = await fetch('/api/subscription/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'cancel' }),
+      const { error } = await supabase.auth.updateUser({
+        data: { hasDuelyAccess: false }
       })
-      const data = await res.json()
+      if (error) throw error
 
-      if (!res.ok) throw new Error(data.error || 'Failed to cancel subscription')
-
-      setCancelAtPeriodEnd(true)
-      await checkSubscriptionStatus()
-      setBillingDialogOpen(false)
-      toast.add({
-        type: 'success',
-        title: 'Subscription Cancelling',
-        description: 'Your subscription will end at the end of the current billing period. You can resume it or cancel it immediately at any time before then.'
-      })
-    } catch (err: any) {
-      toast.add({ type: 'error', title: 'Error', description: err.message })
-      setSubStatus('active')
-    }
-  }
-
-  // Remove the scheduled cancellation and keep renewing
-  const handleResumeSubscription = async () => {
-    setSubStatus('resuming')
-    try {
-      const res = await fetch('/api/subscription/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reactivate' }),
-      })
-      const data = await res.json()
-
-      if (!res.ok) throw new Error(data.error || 'Failed to resume subscription')
-
-      setCancelAtPeriodEnd(false)
-      await checkSubscriptionStatus()
-      toast.add({ type: 'success', title: 'Subscription Resumed', description: 'Your subscription will continue to renew as normal.' })
-    } catch (err: any) {
-      toast.add({ type: 'error', title: 'Error', description: err.message })
-      setSubStatus('active')
-    }
-  }
-
-  // Fully end the subscription IMMEDIATELY (no access after this —
-  // the user must resubscribe from the pricing page to regain access)
-  const handleCancelNow = async () => {
-    setSubStatus('canceling_now')
-    try {
-      const res = await fetch('/api/subscription/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'cancel_now' }),
-      })
-      const data = await res.json()
-
-      if (!res.ok) throw new Error(data.error || 'Failed to end subscription')
-
-      setCancelAtPeriodEnd(false)
-      setCancelNowDialogOpen(false)
-      // Show the "No Active Subscription" state right away so the user is
-      // prompted to resubscribe. (The Stripe webhook updates the DB row
-      // to 'canceled' in the background.)
+      await supabase.auth.refreshSession()
       setSubStatus('inactive')
+      setBillingDialogOpen(false)
+      
       toast.add({
         type: 'success',
-        title: 'Subscription Ended',
-        description: 'Your subscription has been fully cancelled with immediate effect. You can resubscribe at any time from the pricing page.'
+        title: 'Access Revoked',
+        description: 'Your lifetime access has been removed.'
       })
+      
+      // Log them out since they no longer have access
+      setTimeout(async () => {
+        await supabase.auth.signOut()
+        router.push('/')
+      }, 1000)
+      
     } catch (err: any) {
       toast.add({ type: 'error', title: 'Error', description: err.message })
       setSubStatus('active')
@@ -234,12 +162,6 @@ export default function SettingsPage() {
         throw new Error(data.error || 'Failed to delete account')
       }
 
-      // The account is gone on the server, but the browser still holds a
-      // valid JWT session (Supabase access tokens live up to 1 hour), which
-      // is why the avatar kept showing on the login / signup buttons after
-      // deletion. scope: 'local' removes the browser session BEFORE any
-      // network request, so it always succeeds — even though the user no
-      // longer exists server-side.
       await supabase.auth.signOut({ scope: 'local' })
 
       toast.add({ type: 'success', title: 'Account deleted permanently' })
@@ -339,8 +261,8 @@ export default function SettingsPage() {
                 className="space-y-6"
               >
                 <div>
-                  <h3 className="text-xl font-medium">Billing & Subscription</h3>
-                  <p className="text-sm text-muted-foreground">Manage your Duely subscription.</p>
+                  <h3 className="text-xl font-medium">Billing & License</h3>
+                  <p className="text-sm text-muted-foreground">Manage your Duely lifetime license.</p>
                 </div>
                 <div className="h-px bg-border w-full" />
 
@@ -349,110 +271,63 @@ export default function SettingsPage() {
                   {subStatus === 'loading' ? (
                     <div className="flex items-center gap-3 text-muted-foreground">
                       <Loader2 className="h-5 w-5 animate-spin" />
-                      <span className="text-sm">Checking subscription status...</span>
+                      <span className="text-sm">Checking license status...</span>
                     </div>
-                  ) : (subStatus === 'active' || subStatus === 'resuming' || subStatus === 'cancelling' || subStatus === 'canceling_now') ? (
+                  ) : subStatus === 'active' || subStatus === 'revoking' ? (
                     <>
                       <div className="space-y-1">
                         <h4 className="font-semibold text-lg flex items-center gap-2">
-                          Duely Pro
-                          {cancelAtPeriodEnd ? (
-                            <span className="inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                              Cancels Soon
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                              Active
-                            </span>
-                          )}
+                          Duely Lifetime License
+                          <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                            Active
+                          </span>
                         </h4>
                         <p className="text-sm text-muted-foreground max-w-sm">
-                          {cancelAtPeriodEnd
-                            ? 'Your subscription is set to cancel at the end of the current billing period. Resume it to keep your access, or end it immediately.'
-                            : 'You have full access to the Duely dashboard and all premium features.'}
+                          You made a one-time payment and have full lifetime access to the Duely dashboard and all premium features.
                         </p>
                       </div>
 
-                      {!cancelAtPeriodEnd ? (
-                        /* Still fully active: schedule a cancellation at period end */
-                        <Dialog open={billingDialogOpen} onOpenChange={setBillingDialogOpen}>
-                          <DialogTrigger
-                            render={
-                              <Button variant="outline" disabled={subStatus !== 'active'} className="shrink-0 border-destructive/30 text-destructive hover:bg-destructive/10">
-                                Unsubscribe
-                              </Button>
-                            }
-                          />
-                          <DialogContent>
-                            <DialogHeader>
-                              <DialogTitle>Unsubscribe from Duely</DialogTitle>
-                              <DialogDescription>
-                                Are you sure you want to cancel your Duely subscription? You will keep access until the end of your current billing period. Until then, you can resume your subscription or choose to end it immediately.
-                              </DialogDescription>
-                            </DialogHeader>
-                            <DialogFooter className="mt-4">
-                              <Button variant="outline" onClick={() => setBillingDialogOpen(false)} disabled={subStatus === 'cancelling'}>
-                                Keep Subscription
-                              </Button>
-                              <Button variant="destructive" onClick={handleCancelSubscription} disabled={subStatus === 'cancelling'}>
-                                {subStatus === 'cancelling' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                                Confirm Unsubscribe
-                              </Button>
-                            </DialogFooter>
-                          </DialogContent>
-                        </Dialog>
-                      ) : (
-                        /* Cancelling at period end: two options — Resume or Cancel Now */
-                        <div className="flex flex-col sm:flex-row gap-3 shrink-0">
-                          <Button
-                            onClick={handleResumeSubscription}
-                            disabled={subStatus === 'resuming'}
-                            className="shrink-0"
-                          >
-                            {subStatus === 'resuming' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                            Resume Subscription
-                          </Button>
-
-                          <Dialog open={cancelNowDialogOpen} onOpenChange={setCancelNowDialogOpen}>
-                            <DialogTrigger
-                              render={
-                                <Button variant="destructive" disabled={subStatus === 'canceling_now'} className="shrink-0">
-                                  Cancel Now
-                                </Button>
-                              }
-                            />
-                            <DialogContent>
-                              <DialogHeader>
-                                <DialogTitle>End your subscription immediately?</DialogTitle>
-                                <DialogDescription>
-                                  This will fully cancel your Duely subscription right away instead of waiting until the end of the billing period. You will lose access to the dashboard immediately and will need to resubscribe from the pricing page to regain access. This action cannot be undone.
-                                </DialogDescription>
-                              </DialogHeader>
-                              <DialogFooter className="mt-4">
-                                <Button variant="outline" onClick={() => setCancelNowDialogOpen(false)} disabled={subStatus === 'canceling_now'}>
-                                  Keep Until Period End
-                                </Button>
-                                <Button variant="destructive" onClick={handleCancelNow} disabled={subStatus === 'canceling_now'}>
-                                  {subStatus === 'canceling_now' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                                  End Subscription Now
-                                </Button>
-                              </DialogFooter>
-                            </DialogContent>
-                          </Dialog>
-                        </div>
-                      )}
+                      <Dialog open={billingDialogOpen} onOpenChange={setBillingDialogOpen}>
+                        <DialogTrigger
+                          render={
+                            <Button variant="outline" disabled={subStatus === 'revoking'} className="shrink-0 border-destructive/30 text-destructive hover:bg-destructive/10">
+                              Revoke Access
+                            </Button>
+                          }
+                        />
+                        <DialogContent>
+                          <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2 text-destructive">
+                              <AlertTriangle className="h-5 w-5" />
+                              Revoke Lifetime Access?
+                            </DialogTitle>
+                            <DialogDescription>
+                              Because this was a one-time payment, revoking access is permanent. You will lose access to the Duely dashboard immediately and will be logged out. <strong className="text-foreground">No refund will be issued.</strong>
+                            </DialogDescription>
+                          </DialogHeader>
+                          <DialogFooter className="mt-4">
+                            <Button variant="outline" onClick={() => setBillingDialogOpen(false)} disabled={subStatus === 'revoking'}>
+                              Keep Access
+                            </Button>
+                            <Button variant="destructive" onClick={handleRevokeAccess} disabled={subStatus === 'revoking'}>
+                              {subStatus === 'revoking' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                              Yes, Revoke Access
+                            </Button>
+                          </DialogFooter>
+                        </DialogContent>
+                      </Dialog>
                     </>
                   ) : (
-                    /* No active subscription — user must resubscribe */
+                    /* No active license — user must purchase */
                     <>
                       <div className="space-y-1">
-                        <h4 className="font-semibold text-lg text-muted-foreground">No Active Subscription</h4>
+                        <h4 className="font-semibold text-lg text-muted-foreground">No Active License</h4>
                         <p className="text-sm text-muted-foreground max-w-sm">
-                          You do not have an active subscription to Duely. Resubscribe to a plan to unlock the dashboard and all premium features.
+                          You do not have an active Duely license. Purchase a lifetime license to unlock the dashboard and all premium features.
                         </p>
                       </div>
                       <Button onClick={() => router.push('/pricing')} className="shrink-0">
-                        View Plans
+                        View Pricing
                       </Button>
                     </>
                   )}
@@ -525,7 +400,7 @@ export default function SettingsPage() {
                   <div className="space-y-1">
                     <h4 className="font-semibold text-foreground">Delete Account</h4>
                     <p className="text-sm text-muted-foreground max-w-sm">
-                      Permanently delete your account, data, and all active subscriptions. Your active subscription will be fully cancelled immediately. This action cannot be undone.
+                      Permanently delete your account and all associated data. If you have an active license, it will be revoked. This action cannot be undone.
                     </p>
                   </div>
 
@@ -544,7 +419,7 @@ export default function SettingsPage() {
                           Are you absolutely sure?
                         </DialogTitle>
                         <DialogDescription>
-                          This action cannot be undone. This will permanently delete your account, fully cancel any active subscription, and remove all your data from our servers.
+                          This action cannot be undone. This will permanently delete your account and remove all your data from our servers.
                         </DialogDescription>
                       </DialogHeader>
 

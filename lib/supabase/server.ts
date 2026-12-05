@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 
 export async function createClient() {
+  // CRITICAL: Must be awaited in Next.js 15+
   const cookieStore = await cookies()
 
   return createServerClient(
@@ -18,7 +19,9 @@ export async function createClient() {
               cookieStore.set(name, value, options)
             )
           } catch {
-            // Safe to ignore in Server Components when middleware refreshes sessions
+            // The `setAll` method was called from a Server Component.
+            // This can be ignored if you have middleware refreshing
+            // user sessions.
           }
         },
       },

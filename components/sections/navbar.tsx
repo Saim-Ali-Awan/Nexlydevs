@@ -53,12 +53,6 @@ type ViewTransitionDocument = Document & {
   }
 }
 
-type SubscriptionStatus = {
-  isSubscribed: boolean
-  cancelAtPeriodEnd?: boolean
-  error?: string
-}
-
 export function Navbar() {
   const [open, setOpen] = React.useState(false)
   const [isDark, setIsDark] = React.useState(false)
@@ -153,53 +147,30 @@ export function Navbar() {
     }
   }
 
+  // ✅ FIXED: Check Supabase metadata directly instead of making a failing API call
   const handleDashboardClick = async () => {
     if (!user) return
     if (dashboardChecking) return
     setDashboardChecking(true)
 
-    try {
-      const res = await fetch('/api/subscription/status', { cache: 'no-store' })
-      const data: SubscriptionStatus = await res.json()
+    // Refresh the user object to ensure we have the latest metadata
+    const { data: { user: freshUser } } = await supabase.auth.getUser()
 
-      if (data.isSubscribed) {
-        // ✅ Correct route — the server gate at /duely accepts
-        //    authenticated subscribers without any query param.
-        router.push('/duely')
-        return
-      }
-
-      if (data.error === 'Unauthorized') {
-        toast.add({
-          type: 'error',
-          title: 'Session expired',
-          description: 'Please log in again to check your subscription.',
-          actionProps: {
-            children: 'Log in',
-            onClick: () => router.push('/login'),
-          },
-        })
-        return
-      }
-
+    if (freshUser?.user_metadata?.hasDuelyAccess === true) {
+      router.push('/duely')
+    } else {
       toast.add({
         type: 'warning',
-        title: 'No active Duely subscription',
-        description: 'Subscribe to any Duely plan to access your dashboard.',
+        title: 'No active Duely license',
+        description: 'Purchase a lifetime license to access your dashboard.',
         actionProps: {
           children: 'View plans',
           onClick: () => router.push('/pricing'),
         },
       })
-    } catch {
-      toast.add({
-        type: 'error',
-        title: 'Could not verify subscription',
-        description: 'Please try again in a moment.',
-      })
-    } finally {
-      setDashboardChecking(false)
     }
+    
+    setDashboardChecking(false)
   }
 
   React.useEffect(() => {
@@ -496,23 +467,6 @@ function MenuOverlay({
   user: User | null
 }) {
   const reduce = useReducedMotion()
-  const router = useRouter()
-
-  const handleNavClick = (e: React.MouseEvent, href: string) => {
-    onClose()
-    if (user) return
-
-    e.preventDefault()
-    toast.add({
-      type: 'warning',
-      title: 'Sign in required',
-      description: 'Please log in or sign up to view this page.',
-      actionProps: {
-        children: 'Log in',
-        onClick: () => router.push('/login'),
-      },
-    })
-  }
 
   return (
     <motion.div
@@ -540,7 +494,7 @@ function MenuOverlay({
             >
               <Link
                 href={item.href}
-                onClick={(e) => handleNavClick(e, item.href)}
+                onClick={onClose}
                 prefetch={false}
                 className="group flex items-baseline gap-6 py-5"
               >

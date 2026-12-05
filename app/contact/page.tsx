@@ -6,6 +6,7 @@ import { useForm, ValidationError } from '@formspree/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toast'
 import { ArrowRight, Loader2, MessageSquare, Zap, AlertCircle } from 'lucide-react'
 
@@ -14,7 +15,6 @@ export default function ContactPage() {
   const [showSuccessView, setShowSuccessView] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
 
- 
   useEffect(() => {
     if (state.succeeded) {
       toast.add({
@@ -34,7 +34,6 @@ export default function ContactPage() {
         const firstErrorKey = errorKeys[0] as keyof typeof state.errors
         const errorValue = state.errors[firstErrorKey]
         
-        // Formspree errors can be strings or objects
         const errorMessage = typeof errorValue === 'string' 
           ? errorValue 
           : (errorValue as any)?.message || 'Please check your fields and try again.'
@@ -65,7 +64,7 @@ export default function ContactPage() {
         <Button 
           onClick={() => setShowSuccessView(false)} 
           variant="outline" 
-          className="rounded-full"
+          className="rounded-full h-11 px-8"
         >
           Send another message
         </Button>
@@ -93,11 +92,11 @@ export default function ContactPage() {
 
           <div className="space-y-4 text-sm border-t border-border/60 pt-8">
             <div className="flex items-center gap-3 text-muted-foreground">
-              <Zap className="h-4 w-4" />
+              <Zap className="h-4 w-4 text-foreground" />
               <span>Have a feature request for an existing product?</span>
             </div>
             <div className="flex items-center gap-3 text-muted-foreground">
-              <AlertCircle className="h-4 w-4" />
+              <AlertCircle className="h-4 w-4 text-foreground" />
               <span>Need to file a complaint or report a bug?</span>
             </div>
             <p className="text-xs text-muted-foreground/60 pt-2">
@@ -106,7 +105,7 @@ export default function ContactPage() {
           </div>
         </motion.div>
 
-        {/* Right Side: Formspree Form */}
+        {/* Right Side: Formspree Form with ShadCN UI */}
         <motion.div 
           initial={{ opacity: 0, x: 30 }}
           animate={{ opacity: 1, x: 0 }}
@@ -118,32 +117,47 @@ export default function ContactPage() {
               <div className="space-y-2">
                 <Label htmlFor="name">Name</Label>
                 <Input id="name" name="name" placeholder="John Doe" required className="bg-background" />
-                <ValidationError prefix="Name" field="name" errors={state.errors} />
+                <ValidationError 
+                  prefix="Name" 
+                  field="name" 
+                  errors={state.errors} 
+                  className="text-[0.8rem] font-medium text-destructive"
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" name="email" type="email" placeholder="john@example.com" required className="bg-background" />
-                <ValidationError prefix="Email" field="email" errors={state.errors} />
+                <ValidationError 
+                  prefix="Email" 
+                  field="email" 
+                  errors={state.errors} 
+                  className="text-[0.8rem] font-medium text-destructive"
+                />
               </div>
             </div>
             
             <div className="space-y-2">
               <Label htmlFor="message">Project Details</Label>
-              <textarea 
+              <Textarea 
                 id="message" 
                 name="message"
                 rows={5}
                 placeholder="Tell us about what you're building or the issue you're facing..."
                 required
-                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
+                className="bg-background resize-none min-h-[120px]"
               />
-              <ValidationError prefix="Message" field="message" errors={state.errors} />
+              <ValidationError 
+                prefix="Message" 
+                field="message" 
+                errors={state.errors} 
+                className="text-[0.8rem] font-medium text-destructive"
+              />
             </div>
 
             <Button 
               type="submit" 
               disabled={state.submitting} 
-              className="w-full h-12 rounded-full cursor-pointer"
+              className="w-full h-12 rounded-full cursor-pointer text-sm font-medium"
             >
               {state.submitting ? (
                 <>

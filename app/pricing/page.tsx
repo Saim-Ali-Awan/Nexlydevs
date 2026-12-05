@@ -7,117 +7,62 @@ import { useGSAP } from "@gsap/react"
 import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { motion, useReducedMotion } from "framer-motion"
-import { ArrowUpRight, ArrowDown, Check, Minus, Loader2 } from "lucide-react"
+import { ArrowUpRight, ArrowDown, Check, Loader2 } from "lucide-react"
 import { toast } from "@/components/ui/toast"
 import { Navbar } from "@/components/sections/navbar"
 import { createClient } from "@/lib/supabase/client"
+import { Checkbox } from "@/components/ui/checkbox"
 
 gsap.registerPlugin(ScrollTrigger)
 
-type Billing = "monthly" | "annual"
-
-const STRIPE_PRICE_IDS = {
-  starter_monthly: "price_1Uh4J0KHLis58Vf7S763un3X",
-  starter_annual: "price_1Uh5NKKHLis58Vf7jqyCXw2w",
-  growth_monthly: "price_1Uh5FnKHLis58Vf7WmacAW1A",
-  growth_annual: "price_1Uh5OXKHLis58Vf7EdwdurGH",
-  scale_monthly: "price_1Uh5QqKHLis58Vf7N7lK4s5S",
-  scale_annual: "price_1Uh5ReKHLis58Vf74znck5r6",
-}
+const STRIPE_ONE_TIME_PRICE_ID = "price_1UjIUIKHLis58Vf7mS3lKgg8" 
 
 const PLANS = [
   {
     number: "01",
-    name: "Starter",
-    tagline: "For freelancers getting paid faster.",
-    monthly: 19,
-    annual: 190,
-    featured: false,
-    features: ["1 Payment Integration", "Automated Invoice Sync", "Real-Time Payment Tracking", "Smart Email Reminders", "Open & Click Tracking", "1 Team Seat"],
-  },
-  {
-    number: "02",
-    name: "Growth",
-    tagline: "For agencies scaling their operations.",
-    monthly: 29,
-    annual: 290,
+    name: "Duely Pro",
+    tagline: "Lifetime access. One price. Everything included.",
+    price: 39,
     featured: true,
-    features: ["3 Payment Integrations", "Everything in Starter", "AI-Powered Reply Matching", "Automated Follow-up Sequences", "12-Month Client History", "3 Team Seats"],
-  },
-  {
-    number: "03",
-    name: "Scale",
-    tagline: "For finance teams demanding control.",
-    monthly: 39,
-    annual: 390,
-    featured: false,
-    features: ["Unlimited Integrations", "Everything in Growth", "Custom Analytics & Metrics", "White-Label Client Portal", "Custom Branded Emails", "10 Team Seats · Priority Support"],
+    features: [
+      "Lifetime Access & Free Updates",
+      "Advanced AJAX Search & Maps",
+      "Agent Profiles & Dashboards",
+      "WooCommerce & WPML Compatible",
+      "Divi & Elementor Support",
+      "Automated Invoice Sync & Tracking",
+      "AI-Powered Reply Matching",
+      "White-Label Client Portal",
+      "Priority Support",
+    ],
   },
 ]
 
 const COMPARE = [
-  {
-    group: "Connect",
-    rows: [
-      { label: "Payment Integrations", values: ["1", "3", "Unlimited"] },
-      { label: "Reads existing invoices", values: [true, true, true] },
-      { label: "Real-time payment sync", values: [true, true, true] },
-      { label: "Zero data re-entry", values: [true, true, true] },
-    ],
-  },
-  {
-    group: "Track",
-    rows: [
-      { label: "Smart reminders", values: [true, true, true] },
-      { label: "Custom email templates", values: [false, true, true] },
-      { label: "Open & click tracking", values: [true, true, true] },
-      { label: "Client history", values: ["30 days", "12 months", "Unlimited"] },
-    ],
-  },
-  {
-    group: "Respond",
-    rows: [
-      { label: "AI reply matching", values: [false, true, true] },
-      { label: "Automated follow-ups", values: [false, true, true] },
-      { label: "Instant notification alerts", values: [true, true, true] },
-    ],
-  },
-  {
-    group: "Decide",
-    rows: [
-      { label: "Outstanding balance dashboard", values: [true, true, true] },
-      { label: "Cash flow forecasting", values: [true, true, true] },
-      { label: "Custom analytics & metrics", values: [false, false, true] },
-      { label: "White-label branding", values: [false, false, true] },
-    ],
-  },
-  {
-    group: "Support",
-    rows: [
-      { label: "Standard email support", values: [true, true, true] },
-      { label: "Onboarding assistance", values: [false, true, true] },
-      { label: "Priority support", values: [false, false, true] },
-    ],
-  },
+  { group: "Connect", rows: [{ label: "Payment Integrations", values: ["Unlimited"] }, { label: "Reads existing invoices", values: [true] }, { label: "Real-time payment sync", values: [true] }, { label: "Zero data re-entry", values: [true] }] },
+  { group: "Track", rows: [{ label: "Smart reminders", values: [true] }, { label: "Custom email templates", values: [true] }, { label: "Open & click tracking", values: [true] }, { label: "Client history", values: ["Unlimited"] }] },
+  { group: "Respond", rows: [{ label: "AI reply matching", values: [true] }, { label: "Automated follow-ups", values: [true] }, { label: "Instant notification alerts", values: [true] }] },
+  { group: "Decide", rows: [{ label: "Outstanding balance dashboard", values: [true] }, { label: "Cash flow forecasting", values: [true] }, { label: "Custom analytics & metrics", values: [true] }, { label: "White-label branding", values: [true] }] },
+  { group: "Support", rows: [{ label: "Standard email support", values: [true] }, { label: "Onboarding assistance", values: [true] }, { label: "Priority support", values: [true] }] },
 ]
 
 const FAQS = [
-  { q: "Do I have to migrate my payments?", a: "No. Duely reads your existing invoices and payments directly. No new ledger to maintain, no data re-entry, nothing to move." },
-  { q: "What happens after I subscribe?", a: "You connect your payment system, Duely reads open invoices on its own, and your first automated reminders go out from there." },
-  { q: "Can I switch plans?", a: "Any time. Upgrades apply immediately and are prorated; downgrades apply at the next billing cycle." },
+  { q: "Is this a subscription?", a: "No. You pay $39 exactly once. There are no monthly or annual fees, ever. Your license is yours for life." },
+  { q: "Do I get future updates?", a: "Yes. Your one-time purchase includes free lifetime updates. Every new feature, compatibility fix, and security patch is included." },
+  { q: "Does this require a WordPress plugin?", a: "Yes. Duely is delivered as a WordPress plugin. It seamlessly integrates with your existing WordPress setup and requires no coding knowledge." },
+  { q: "Can I use this on client sites?", a: "Yes. Your license allows you to use the plugin on your own sites, as well as on client sites that you manage." },
   { q: "What if Duely does not fit?", a: "Cancel whenever it stops being useful. No lock-in, no exit fees, and your data stays yours." },
-  { q: "Annual or monthly?", a: "Annual gives you two months free. Monthly keeps you flexible. Every feature of your plan is the same either way." },
 ]
 
-const MARQUEE_ITEMS = ["duely", "pricing", "$19", "$29", "$39", "no migration", "no per-invoice fees", "cancel anytime", "automated reminders", "ai replies", "get paid", "on time"]
+const MARQUEE_ITEMS = ["duely pro", "lifetime access", "$39 one-time", "free updates", "no migration", "no per-invoice fees", "automated reminders", "ai replies", "get paid", "on time"]
 
 export default function PricingPage() {
   const [loaderDone, setLoaderDone] = React.useState(false)
-  const [billing, setBilling] = React.useState<Billing>("monthly")
-  const [isCheckingOut, setIsCheckingOut] = React.useState<string | null>(null)
+  const [isCheckingOut, setIsCheckingOut] = React.useState(false)
+  const [agreedToTerms, setAgreedToTerms] = React.useState(false)
 
   const router = useRouter()
-  const supabase = createClient()
+  const supabase = React.useMemo(() => createClient(), [])
 
   React.useEffect(() => {
     if (!document.documentElement.classList.contains("is-loading")) {
@@ -133,13 +78,17 @@ export default function PricingPage() {
     const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined
     if (nav?.type === "reload") {
       window.scrollTo(0, 0)
-      if (window.location.hash)
-        history.replaceState(null, "", window.location.pathname + window.location.search)
+      if (window.location.hash) history.replaceState(null, "", window.location.pathname + window.location.search)
     }
   }, [])
 
-  const handleSubscribe = async (planName: string) => {
-    setIsCheckingOut(planName)
+  const handleSubscribe = async () => {
+    if (!agreedToTerms) {
+      toast.add({ type: 'error', title: 'Agreement Required', description: 'Please agree to the Terms of Service and Privacy Policy.' })
+      return
+    }
+
+    setIsCheckingOut(true)
     try {
       const { data: { user } } = await supabase.auth.getUser()
 
@@ -148,19 +97,27 @@ export default function PricingPage() {
         return
       }
 
-      const planKey = `${planName.toLowerCase()}_${billing}` as keyof typeof STRIPE_PRICE_IDS
-      const priceId = STRIPE_PRICE_IDS[planKey]
+      // ✅ FIX: Stop them from double-buying!
+      if (user.user_metadata?.hasDuelyAccess === true) {
+        toast.add({ 
+          type: 'info', 
+          title: 'Already Subscribed', 
+          description: 'You already have lifetime access to Duely. Redirecting...' 
+        })
+        router.push('/duely')
+        return 
+      }
 
-      if (!priceId || priceId.includes("placeholder")) {
-         toast.add({ type: 'error', title: 'Stripe not configured', description: 'Please add your Stripe Price IDs to the code.' })
-         setIsCheckingOut(null)
+      if (!STRIPE_ONE_TIME_PRICE_ID || STRIPE_ONE_TIME_PRICE_ID.includes("placeholder")) {
+         toast.add({ type: 'error', title: 'Stripe not configured', description: 'Please add your Stripe Price ID to the code.' })
+         setIsCheckingOut(false)
          return
       }
 
       const response = await fetch('/api/stripe/create-checkout-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ priceId }),
+        body: JSON.stringify({ priceId: STRIPE_ONE_TIME_PRICE_ID, mode: 'payment' }), 
       })
 
       const data = await response.json()
@@ -172,7 +129,7 @@ export default function PricingPage() {
       }
     } catch (error: any) {
       toast.add({ type: 'error', title: 'Checkout Error', description: error.message })
-      setIsCheckingOut(null)
+      setIsCheckingOut(false)
     }
   }
 
@@ -182,12 +139,12 @@ export default function PricingPage() {
       <main id="main" className="relative pt-20 sm:pt-24">
         <Ambient />
         <MouseFollower />
-        <PricingHero loaderDone={loaderDone} billing={billing} onBillingChange={setBilling} />
-        <Plans billing={billing} onSubscribe={handleSubscribe} isCheckingOut={isCheckingOut} />
+        <PricingHero loaderDone={loaderDone} />
+        <Plans onSubscribe={handleSubscribe} isCheckingOut={isCheckingOut} agreedToTerms={agreedToTerms} setAgreedToTerms={setAgreedToTerms} />
         <Marquee />
         <CompareTable />
         <Faq />
-        <ContactCta onSubscribe={() => handleSubscribe("Growth")} />
+        <ContactCta onSubscribe={handleSubscribe} agreedToTerms={agreedToTerms} setAgreedToTerms={setAgreedToTerms} />
       </main>
     </>
   )
@@ -213,16 +170,11 @@ function MouseFollower() {
     if (reduce || !ref.current) return
     const xTo = gsap.quickTo(ref.current, "x", { duration: 1.2, ease: "power3.out" })
     const yTo = gsap.quickTo(ref.current, "y", { duration: 1.2, ease: "power3.out" })
-    const onMove = (e: MouseEvent) => {
-      xTo(e.clientX - 220)
-      yTo(e.clientY - 220)
-    }
+    const onMove = (e: MouseEvent) => { xTo(e.clientX - 220); yTo(e.clientY - 220) }
     window.addEventListener("mousemove", onMove)
     return () => window.removeEventListener("mousemove", onMove)
   }, [reduce])
-  return (
-    <div ref={ref} aria-hidden className="pointer-events-none fixed top-0 left-0 z-0 h-[440px] w-[440px] opacity-[0.20] dark:opacity-[0.12]" style={{ background: "radial-gradient(circle, color-mix(in oklch, var(--primary) 60%, transparent) 0%, transparent 60%)", filter: "blur(70px)" }} />
-  )
+  return <div ref={ref} aria-hidden className="pointer-events-none fixed top-0 left-0 z-0 h-[440px] w-[440px] opacity-[0.20] dark:opacity-[0.12]" style={{ background: "radial-gradient(circle, color-mix(in oklch, var(--primary) 60%, transparent) 0%, transparent 60%)", filter: "blur(70px)" }} />
 }
 
 function SplitWords({ text, className = "", as: Tag = "span", stagger = 0.07, duration = 1.1, play, reverse = true }: any) {
@@ -285,27 +237,11 @@ function SectionLabel({ index, trailing, children }: any) {
   )
 }
 
-function BillingToggle({ billing, onChange }: { billing: Billing, onChange: (b: Billing) => void }) {
-  return (
-    <div role="group" aria-label="Billing period" className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1">
-      {(["monthly", "annual"] as Billing[]).map((b) => {
-        const active = billing === b
-        return (
-          <button key={b} type="button" onClick={() => onChange(b)} aria-pressed={active} className={`min-h-[44px] rounded-full px-6 py-2.5 font-mono text-[11px] tracking-[0.25em] uppercase transition-colors ${active ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>
-            {b === "monthly" ? "Monthly" : "Annual"}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-function PricingHero({ loaderDone, billing, onBillingChange }: any) {
+function PricingHero({ loaderDone }: { loaderDone: boolean }) {
   const ref = React.useRef<HTMLElement>(null)
 
   useGSAP(() => {
     gsap.set(".hero-sub", { opacity: 0, y: 24 })
-    gsap.set(".hero-toggle", { opacity: 0, y: 16 })
     gsap.set(".hero-live", { opacity: 0, y: 12 })
     gsap.set(".hero-scroll", { opacity: 0, y: 12 })
   }, { scope: ref })
@@ -314,7 +250,6 @@ function PricingHero({ loaderDone, billing, onBillingChange }: any) {
     if (!loaderDone) return
     const tl = gsap.timeline({ defaults: { ease: "power4.out" } })
     tl.to(".hero-sub", { opacity: 1, y: 0, duration: 0.9 }, 0.1)
-    tl.to(".hero-toggle", { opacity: 1, y: 0, duration: 0.7 }, 0.35)
     tl.to(".hero-live", { opacity: 1, y: 0, duration: 0.6 }, 0.55)
     tl.to(".hero-scroll", { opacity: 1, y: 0, duration: 0.6 }, 0.7)
   }, { scope: ref, dependencies: [loaderDone] })
@@ -322,18 +257,17 @@ function PricingHero({ loaderDone, billing, onBillingChange }: any) {
   return (
     <section ref={ref} className="relative mx-auto max-w-[1600px] px-6 pt-24 pb-32 sm:px-10 sm:pt-32 sm:pb-40 lg:px-14">
       <p className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
-        <SplitChars text="Duely pricing" play={loaderDone} stagger={0.02} />
+        <SplitChars text="Duely Pro pricing" play={loaderDone} stagger={0.02} />
       </p>
       <h1 className="mt-10 max-w-[16ch] text-[clamp(3.5rem,9vw,8.5rem)] leading-[0.88] font-normal tracking-tighter">
-        <SplitWords as="span" text="One product. Three prices." stagger={0.08} play={loaderDone} className="block" />
+        <SplitWords as="span" text="One plugin. One price." stagger={0.08} play={loaderDone} className="block" />
       </h1>
       <p className="hero-sub mt-16 max-w-xl text-lg leading-relaxed sm:text-xl">
-        Duely starts at $19 a month. Every plan reads your existing invoices, tracks every reminder to the open, and gives you one clean dashboard. No migration, no per-invoice fees.
+        Get lifetime access to Duely Pro for a single payment of $39. Includes all future updates, premium features, and zero per-invoice fees. No subscriptions, ever.
       </p>
-      <div className="hero-toggle mt-10"><BillingToggle billing={billing} onChange={onBillingChange} /></div>
       <div className="hero-live mt-12 flex items-center gap-2.5">
         <span className="inline-flex h-2 w-2 rounded-full bg-foreground" />
-        <span className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">Prices in USD · cancel anytime</span>
+        <span className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">Prices in USD · one-time payment</span>
       </div>
       <div className="hero-scroll mt-16 flex items-center gap-3">
         <span className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground uppercase">Scroll</span>
@@ -346,7 +280,7 @@ function PricingHero({ loaderDone, billing, onBillingChange }: any) {
   )
 }
 
-function Plans({ billing, onSubscribe, isCheckingOut }: any) {
+function Plans({ onSubscribe, isCheckingOut, agreedToTerms, setAgreedToTerms }: any) {
   const ref = React.useRef<HTMLElement>(null)
   useGSAP(() => {
     gsap.from(".plan-card", { opacity: 0, y: 60, rotateX: -10, filter: "blur(10px)", transformOrigin: "center top", duration: 1.1, stagger: 0.12, ease: "power3.out", scrollTrigger: { trigger: ref.current, start: "top 78%", toggleActions: "play none none reverse" } })
@@ -354,43 +288,49 @@ function Plans({ billing, onSubscribe, isCheckingOut }: any) {
 
   return (
     <section ref={ref} id="plans" className="mx-auto max-w-[1600px] scroll-mt-20 px-6 pb-40 sm:px-10 sm:pb-56 lg:px-14">
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="mx-auto max-w-3xl">
         {PLANS.map((p) => (
-          <PlanCard key={p.name} plan={p} billing={billing} onSubscribe={() => onSubscribe(p.name)} isCheckingOut={isCheckingOut === p.name} />
+          <PlanCard key={p.name} plan={p} onSubscribe={onSubscribe} isCheckingOut={isCheckingOut} agreedToTerms={agreedToTerms} setAgreedToTerms={setAgreedToTerms} />
         ))}
       </div>
-      <p className="mt-10 text-center font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">All plans read your existing invoices · no migration · no per-invoice fees</p>
+      <p className="mt-10 text-center font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">Lifetime access · free updates · no per-invoice fees</p>
     </section>
   )
 }
 
-function PlanCard({ plan: p, billing, onSubscribe, isCheckingOut }: any) {
-  const price = billing === "monthly" ? p.monthly : p.annual
-  const save = p.monthly * 12 - p.annual
+function PlanCard({ plan: p, onSubscribe, isCheckingOut, agreedToTerms, setAgreedToTerms }: any) {
   const tone = p.featured ? "text-background/70" : "text-muted-foreground"
+  const labelTone = p.featured ? "text-background/90" : "text-foreground/80"
+  const linkTone = p.featured ? "text-background hover:text-white" : "text-foreground hover:text-foreground/80"
 
   return (
     <article className={`plan-card relative flex flex-col rounded-2xl border p-8 sm:p-10 ${p.featured ? "border-foreground bg-foreground text-background shadow-[0_25px_60px_-30px_rgba(0,0,0,0.35)] dark:shadow-[0_30px_80px_-25px_rgba(0,0,0,0.7)]" : "border-border bg-card"}`}>
       <div className={`flex items-center justify-between font-mono text-[11px] tracking-[0.25em] uppercase ${tone}`}>
         <span>{p.number}</span>
-        {p.featured && <span className="rounded-full border border-background/25 px-3 py-1 text-[10px] tracking-[0.2em]">Most picked</span>}
+        {p.featured && <span className="rounded-full border border-background/25 px-3 py-1 text-[10px] tracking-[0.2em]">Lifetime Access</span>}
       </div>
       <h3 className="mt-6 text-3xl font-medium tracking-tight">{p.name}</h3>
       <p className={`mt-3 text-sm leading-relaxed ${tone}`}>{p.tagline}</p>
       <div className="mt-8 flex items-end gap-2">
-        <span className="text-[clamp(3.25rem,4.5vw,4.25rem)] leading-none font-normal tracking-tighter tabular-nums">
-          <motion.span key={`${p.name}-${billing}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: "easeOut" }} className="inline-block">${price}</motion.span>
-        </span>
-        <span className={`pb-1 font-mono text-[11px] ${tone}`}>/ {billing === "monthly" ? "month" : "year"}</span>
+        <span className="text-[clamp(3.25rem,4.5vw,4.25rem)] leading-none font-normal tracking-tighter tabular-nums">${p.price}</span>
+        <span className={`pb-1 font-mono text-[11px] ${tone}`}>/ one-time</span>
       </div>
-      <p className={`mt-2 font-mono text-[10px] tracking-wider ${tone}`}>{billing === "monthly" ? "billed monthly · cancel anytime" : `billed yearly · save $${save} — two months free`}</p>
-      <ul className={`mt-8 space-y-2.5 ${tone}`}>
+      <p className={`mt-2 font-mono text-[10px] tracking-wider ${tone}`}>billed once · lifetime updates</p>
+      
+      <ul className={`mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3 ${tone}`}>
         {p.features.map((f: string) => (
           <li key={f} className="flex items-center gap-2.5 font-mono text-xs"><span className="h-1 w-1 rounded-full bg-current opacity-60" />{f}</li>
         ))}
       </ul>
-      <div className="mt-auto flex pt-10">
-        <button onClick={onSubscribe} disabled={isCheckingOut} className={`group inline-flex h-11 items-center justify-center gap-2 rounded-full px-7 text-sm font-medium transition-colors disabled:opacity-70 ${p.featured ? "bg-background text-foreground" : "border border-border hover:bg-foreground/5"}`}>
+
+      <div className="mt-auto flex flex-col gap-6 pt-10">
+        <div className="flex items-start gap-3">
+          <Checkbox id={`terms-${p.name}`} checked={agreedToTerms} onCheckedChange={(checked) => setAgreedToTerms(checked === true)} className={`mt-0.5 h-4 w-4 shrink-0 rounded-sm border ${p.featured ? "border-background/40 data-[state=checked]:bg-background data-[state=checked]:text-foreground" : ""}`} />
+          <label htmlFor={`terms-${p.name}`} className={`text-sm leading-snug cursor-pointer select-none ${labelTone}`}>
+            I agree to the{" "}<Link href="/terms" target="_blank" onClick={(e) => e.stopPropagation()} className={`underline underline-offset-4 transition-colors ${linkTone}`}>Terms of Service</Link> and{" "}<Link href="/privacy" target="_blank" onClick={(e) => e.stopPropagation()} className={`underline underline-offset-4 transition-colors ${linkTone}`}>Privacy Policy</Link>.
+          </label>
+        </div>
+        <button onClick={onSubscribe} disabled={!agreedToTerms || isCheckingOut} className={`group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-8 text-sm font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed ${p.featured ? "bg-background text-foreground hover:bg-background/90" : "border border-border hover:bg-foreground/5"}`}>
           {isCheckingOut ? <><Loader2 className="h-4 w-4 animate-spin" /> Redirecting...</> : <>Get {p.name} <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></>}
         </button>
       </div>
@@ -437,31 +377,29 @@ function CompareTable() {
       <div className="compare-head mb-16">
         <SectionLabel index="00" trailing="05 groups">Compare</SectionLabel>
         <h2 className="mt-10 text-[clamp(3rem,7vw,6rem)] leading-[0.92] font-normal tracking-tighter"><SplitWords text="What's inside." stagger={0.08} /></h2>
-        <p className="mt-8 max-w-2xl text-lg leading-relaxed text-muted-foreground">Everything you need to connect, track, respond, and decide. Every plan does all four. The difference is depth, not access.</p>
+        <p className="mt-8 max-w-2xl text-lg leading-relaxed text-muted-foreground">Everything you need to connect, track, respond, and decide. All included in the single lifetime plan.</p>
       </div>
       <div className="overflow-x-auto [scrollbar-width:thin]">
-        <table className="w-full min-w-[640px] border-collapse text-left">
+        <table className="w-full min-w-[400px] border-collapse text-left">
           <thead>
             <tr className="border-b border-border">
-              <th className="w-[40%] py-4 pr-6 font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">Feature</th>
-              {PLANS.map((p) => (
-                <th key={p.name} className={`py-4 px-4 text-center ${p.featured ? "bg-muted/40" : ""}`}>
-                  <span className="block text-sm font-medium tracking-tight">{p.name}</span>
-                  <span className="mt-1 block font-mono text-[10px] text-muted-foreground tabular-nums">${p.monthly} / mo</span>
-                </th>
-              ))}
+              <th className="w-[70%] py-4 pr-6 font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">Feature</th>
+              <th className="py-4 px-4 text-center bg-muted/40 w-[30%]">
+                <span className="block text-sm font-medium tracking-tight">Duely Pro</span>
+                <span className="mt-1 block font-mono text-[10px] text-muted-foreground tabular-nums">$39 / lifetime</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {COMPARE.map((group) => (
               <React.Fragment key={group.group}>
-                <tr className="compare-group"><th colSpan={4} className="pt-12 pb-3 text-left font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">{group.group}</th></tr>
+                <tr className="compare-group"><th colSpan={2} className="pt-12 pb-3 text-left font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">{group.group}</th></tr>
                 {group.rows.map((row) => (
                   <tr key={row.label} className="border-t border-border">
                     <td className="py-4 pr-6 text-sm font-medium">{row.label}</td>
                     {row.values.map((v, i) => (
-                      <td key={i} className={`py-4 px-4 text-center ${i === 1 ? "bg-muted/40" : ""}`}>
-                        {v === true ? <Check className="mx-auto h-4 w-4" strokeWidth={2} /> : v === false ? <Minus className="mx-auto h-4 w-4 text-muted-foreground/50" strokeWidth={1.5} /> : <span className="font-mono text-xs tabular-nums">{v}</span>}
+                      <td key={i} className={`py-4 px-4 text-center bg-muted/40`}>
+                        {v === true ? <Check className="mx-auto h-4 w-4" strokeWidth={2} /> : <span className="font-mono text-xs tabular-nums">{v}</span>}
                       </td>
                     ))}
                   </tr>
@@ -486,7 +424,7 @@ function Faq() {
       <div className="grid gap-20 lg:grid-cols-[1fr_2fr] lg:gap-28">
         <div>
           <SectionLabel index="01" trailing="05 answers">FAQ</SectionLabel>
-          <h2 className="mt-10 text-[clamp(3rem,7vw,6rem)] leading-[0.92] font-normal tracking-tighter"><SplitWords text="Before you pay." stagger={0.08} /></h2>
+          <h2 className="mt-10 text-[clamp(3rem,7vw,6rem)] leading-[0.92] font-normal tracking-tighter"><SplitWords text="Before you buy." stagger={0.08} /></h2>
         </div>
         <div className="space-y-14">
           {FAQS.map((f, i) => (
@@ -504,7 +442,7 @@ function Faq() {
   )
 }
 
-function ContactCta({ onSubscribe }: any) {
+function ContactCta({ onSubscribe, agreedToTerms, setAgreedToTerms }: any) {
   const ref = React.useRef<HTMLElement>(null)
   useGSAP(() => {
     gsap.from(".cta-line", { yPercent: 110, duration: 1.15, stagger: 0.1, ease: "power4.out", scrollTrigger: { trigger: ref.current, start: "top 80%", toggleActions: "play none none reverse" } })
@@ -518,11 +456,17 @@ function ContactCta({ onSubscribe }: any) {
         <span className="block overflow-hidden"><span className="cta-line block">Stop chasing.</span></span>
         <span className="block overflow-hidden"><span className="cta-line block">Start collecting.</span></span>
       </h2>
-      <p className="mt-16 max-w-md text-base leading-relaxed text-muted-foreground">Plans start at $19 a month. If Duely pays for itself, it stays. If not, you cancel. Either way, you keep the dashboard.</p>
-      <div className="cta-actions mt-16 flex flex-wrap items-center gap-4">
-        <button onClick={onSubscribe} className="group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-medium bg-foreground text-background">
-          Start Your Subscription
-          <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+      <p className="mt-16 max-w-md text-base leading-relaxed text-muted-foreground">One payment of $39 for lifetime access, including all future updates. If Duely pays for itself, it stays. If not, you cancel. Either way, you keep the dashboard.</p>
+      
+      <div className="cta-actions mt-16 flex flex-col items-start gap-6">
+        <div className="flex items-start gap-3">
+          <Checkbox id="terms-cta" checked={agreedToTerms} onCheckedChange={(checked) => setAgreedToTerms(checked === true)} className="mt-0.5 h-4 w-4 shrink-0 rounded-sm border" />
+          <label htmlFor="terms-cta" className="text-sm text-muted-foreground leading-snug cursor-pointer select-none">
+            I agree to the{" "}<Link href="/terms" target="_blank" onClick={(e) => e.stopPropagation()} className="underline underline-offset-4 hover:text-foreground transition-colors">Terms of Service</Link> and{" "}<Link href="/privacy" target="_blank" onClick={(e) => e.stopPropagation()} className="underline underline-offset-4 hover:text-foreground transition-colors">Privacy Policy</Link>.
+          </label>
+        </div>
+        <button onClick={onSubscribe} disabled={!agreedToTerms} className="group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-medium bg-foreground text-background transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+          Get Lifetime Access for $39 <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </button>
       </div>
     </section>
