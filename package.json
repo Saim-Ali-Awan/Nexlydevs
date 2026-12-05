@@ -1,8 +1,5 @@
-"overrides": {
-    "date-fns": "^3.6.0"
-  },
-  {
-    "name": "SAAS",
+{
+  "name": "SAAS",
   "version": "0.0.1",
   "type": "module",
   "private": true,
@@ -64,5 +61,8 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "date-fns": "^3.6.0"
   }
 }
