@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/toast'
+import posthog from 'posthog-js'
 
 const EASE = [0.16, 1, 0.3, 1] as const
 const SLIDE_EASE = [0.76, 0, 0.24, 1] as const
@@ -132,6 +133,8 @@ export function Navbar() {
   const handleLogout = async () => {
     setLogoutLoading(true)
     try {
+      // Capture before signOut: the auth listener resets PostHog on SIGNED_OUT.
+      posthog.capture('user_logged_out')
       await Promise.all([
         supabase.auth.signOut(),
         new Promise((resolve) => setTimeout(resolve, 600)),

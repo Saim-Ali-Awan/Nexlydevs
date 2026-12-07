@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from '@/components/ui/toast'
+import posthog from 'posthog-js'
 import { Loader2, AlertTriangle, User, Lock, ShieldAlert, CreditCard } from 'lucide-react'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
@@ -130,6 +131,7 @@ export default function SettingsPage() {
       })
       if (error) throw error
 
+      posthog.capture('license_access_revoked', { product: 'duely_pro' })
       await supabase.auth.refreshSession()
       setSubStatus('inactive')
       setBillingDialogOpen(false)

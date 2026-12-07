@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
-  // CRITICAL: Let API routes bypass the middleware so they don't get redirected to /login
+  // API routes handle their own auth - bypass so they never get redirected.
   if (request.nextUrl.pathname.startsWith('/api')) {
     return NextResponse.next()
   }
@@ -31,13 +31,21 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   const pathname = request.nextUrl.pathname
 
-  const publicRoutes = ['/', '/login', '/signup', '/pricing', '/forgot-password', '/reset-password', '/auth/callback']
+  // /welcome must stay public: buyers return from Stripe here. The verify API
+  // does its own auth and shows a clear error if their login expired.
+  // /terms, /privacy, /contact are linked from public marketing pages.
+  const publicRoutes = [
+    '/', '/login', '/signup', '/pricing', '/forgot-password', '/reset-password',
+    '/auth/callback', '/welcome', '/terms', '/privacy', '/contact',
+  ]
   const isPublicRoute = publicRoutes.includes(pathname)
 
   if (!isPublicRoute && !user) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
-    url.searchParams.set('next', pathname) 
+    // Preserve the full path INCLUDING the query string, so a buyer's
+    // session_id survives the login round-trip.
+    url.searchParams.set('next', pathname + request.nextUrl.search)
     return NextResponse.redirect(url)
   }
 
@@ -47,7 +55,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Security Headers
+  // Security headers
   const headers = supabaseResponse.headers
   if (!isPublicRoute) {
     headers.set('Cache-Control', 'no-store, max-age=0, must-revalidate')

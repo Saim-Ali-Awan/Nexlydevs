@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
+import { getPostHogClient } from '@/lib/posthog-server'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 
@@ -44,6 +45,14 @@ export async function POST() {
       .upsert(formattedInvoices, { onConflict: 'stripe_invoice_id' })
 
     if (error) throw error
+
+    const posthog = getPostHogClient()
+    posthog?.capture({
+      distinctId: user.id,
+      event: 'invoices_synced',
+      properties: { invoice_count: formattedInvoices.length, source: 'stripe' },
+    })
+    await posthog?.flush().catch(() => {})
 
     return NextResponse.json({ success: true, count: formattedInvoices.length })
 

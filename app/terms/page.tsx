@@ -49,7 +49,7 @@ export default function TermsPage() {
             <ul className="list-disc pl-5 space-y-2">
               <li>All payments are processed securely through Stripe.</li>
               <li>Duely Pro is a one-time payment of $39.00 (USD). There are no hidden or recurring subscription fees.</li>
-              <li>Due to the digital nature of the software, all sales are generally final. However, if you experience a technical issue that we cannot resolve within a reasonable timeframe, you may request a refund within <strong>14 days</strong> of purchase.</li>
+              <li>Due to the digital nature of the software, all sales are generally final. However, if you experience a technical issue that we cannot resolve within a reasonable timeframe, you may request a refund within <strong>7days</strong> of purchase.</li>
             </ul>
           </section>
 

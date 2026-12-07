@@ -13,6 +13,7 @@ import {
   Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle,
 } from '@/components/ui/card'
 import { toast } from '@/components/ui/toast'
+import posthog from 'posthog-js'
 
 function GoogleIcon() {
   return (
@@ -89,6 +90,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const handleOAuth = async (provider: 'google' | 'github') => {
     setError(null)
     setOauthLoading(provider)
+    posthog.capture('oauth_login_started', { provider, flow: mode })
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
@@ -121,6 +123,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({ email: trimmedEmail, password })
         if (error) throw error
+        posthog.capture('user_logged_in', { login_method: 'email' })
         toast.add({ type: 'success', title: 'Welcome back!', description: 'Redirecting...' })
         router.push(nextUrl)
         router.refresh()
@@ -138,6 +141,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         }
         if (error) throw error
         
+        posthog.capture('user_signed_up', { signup_method: 'email' })
         toast.add({ type: 'success', title: 'Account created!', description: 'Welcome to NexlyDevs.' })
         router.push(nextUrl)
         router.refresh()

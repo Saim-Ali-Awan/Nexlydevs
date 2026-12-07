@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toast'
+import posthog from 'posthog-js'
 import { ArrowRight, Loader2, MessageSquare, Zap, AlertCircle } from 'lucide-react'
 
 export default function ContactPage() {
@@ -17,6 +18,7 @@ export default function ContactPage() {
 
   useEffect(() => {
     if (state.succeeded) {
+      posthog.capture('contact_form_submitted')
       toast.add({
         type: 'success',
         title: 'Message sent successfully!',

@@ -12,6 +12,7 @@ import { toast } from "@/components/ui/toast"
 import { Navbar } from "@/components/sections/navbar"
 import { createClient } from "@/lib/supabase/client"
 import { Checkbox } from "@/components/ui/checkbox"
+import posthog from "posthog-js"
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -26,12 +27,13 @@ const PLANS = [
     featured: true,
     features: [
       "Lifetime Access & Free Updates",
-      "Advanced AJAX Search & Maps",
-      "Agent Profiles & Dashboards",
+      "Stripe, PayPal & WooCommerce Sync",
+      "Manual Invoices for Non-Stripe Clients",
+      "Automated Reminder Emails & Follow-ups",
+      "Open & Click Tracking",
+      "AI-Powered Reply Matching",
       "WooCommerce & WPML Compatible",
       "Divi & Elementor Support",
-      "Automated Invoice Sync & Tracking",
-      "AI-Powered Reply Matching",
       "White-Label Client Portal",
       "Priority Support",
     ],
@@ -51,7 +53,7 @@ const FAQS = [
   { q: "Do I get future updates?", a: "Yes. Your one-time purchase includes free lifetime updates. Every new feature, compatibility fix, and security patch is included." },
   { q: "Does this require a WordPress plugin?", a: "Yes. Duely is delivered as a WordPress plugin. It seamlessly integrates with your existing WordPress setup and requires no coding knowledge." },
   { q: "Can I use this on client sites?", a: "Yes. Your license allows you to use the plugin on your own sites, as well as on client sites that you manage." },
-  { q: "What if Duely does not fit?", a: "Cancel whenever it stops being useful. No lock-in, no exit fees, and your data stays yours." },
+  { q: "Is my client and payment data safe?", a: "Duely reads invoices through the official Stripe, PayPal and WooCommerce APIs and never sees or stores card numbers. Each account's data is isolated, and your data stays yours." },
 ]
 
 const MARQUEE_ITEMS = ["duely pro", "lifetime access", "$39 one-time", "free updates", "no migration", "no per-invoice fees", "automated reminders", "ai replies", "get paid", "on time"]
@@ -93,12 +95,14 @@ export default function PricingPage() {
       const { data: { user } } = await supabase.auth.getUser()
 
       if (!user) {
+        setIsCheckingOut(false)
         router.push('/signup?next=/pricing')
         return
       }
 
-      // ✅ FIX: Stop them from double-buying!
+      // Stop them from double-buying.
       if (user.user_metadata?.hasDuelyAccess === true) {
+        setIsCheckingOut(false)
         toast.add({ 
           type: 'info', 
           title: 'Already Subscribed', 
@@ -108,12 +112,8 @@ export default function PricingPage() {
         return 
       }
 
-      if (!STRIPE_ONE_TIME_PRICE_ID || STRIPE_ONE_TIME_PRICE_ID.includes("placeholder")) {
-         toast.add({ type: 'error', title: 'Stripe not configured', description: 'Please add your Stripe Price ID to the code.' })
-         setIsCheckingOut(false)
-         return
-      }
-
+      // The server re-validates the price against its own constant, so a
+      // tampered priceId from the client is rejected there.
       const response = await fetch('/api/stripe/create-checkout-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -123,6 +123,7 @@ export default function PricingPage() {
       const data = await response.json()
 
       if (data.url) {
+        posthog.capture('checkout_started', { product: 'duely_pro', price_usd: 39 })
         window.location.href = data.url
       } else {
         throw new Error(data.error || 'Failed to create checkout session')
