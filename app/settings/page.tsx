@@ -21,10 +21,16 @@ const TABS = [
   { id: 'profile' as Tab, label: 'Profile', icon: User },
   { id: 'billing' as Tab, label: 'Billing', icon: CreditCard },
   { id: 'security' as Tab, label: 'Security', icon: Lock },
-  { id: 'danger' as Tab, label: 'Danger', icon: ShieldAlert },
+  { id: 'danger' as Tab, label: 'Danger Zone', icon: ShieldAlert },
 ]
 
 type SubStatus = 'loading' | 'active' | 'inactive' | 'revoking'
+
+type DeleteFailResponse = {
+  stage?: string
+  error?: string
+  detail?: string
+}
 
 export default function SettingsPage() {
   const router = useRouter()
@@ -135,19 +141,19 @@ export default function SettingsPage() {
       await supabase.auth.refreshSession()
       setSubStatus('inactive')
       setBillingDialogOpen(false)
-      
+
       toast.add({
         type: 'success',
         title: 'Access Revoked',
         description: 'Your lifetime access has been removed.'
       })
-      
+
       // Log them out since they no longer have access
       setTimeout(async () => {
         await supabase.auth.signOut()
         router.push('/')
       }, 1000)
-      
+
     } catch (err: any) {
       toast.add({ type: 'error', title: 'Error', description: err.message })
       setSubStatus('active')
@@ -160,8 +166,12 @@ export default function SettingsPage() {
     try {
       const res = await fetch('/api/account/delete', { method: 'POST' })
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Failed to delete account')
+        const data: DeleteFailResponse = await res.json().catch(() => ({}))
+        // Surface the REAL reason: stage + error + detail from the route,
+        // e.g. "Could not delete your account. — Database error … — A table
+        // still references auth.users without ON DELETE CASCADE …"
+        const message = [data.error, data.detail].filter(Boolean).join(' — ') || 'Failed to delete account'
+        throw new Error(message)
       }
 
       await supabase.auth.signOut({ scope: 'local' })
